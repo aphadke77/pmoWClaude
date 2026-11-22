@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude for Project Managers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a project schedule. Rail of numbered work packages on the left, lesson as the task detail on the right, gantt bars as the one bold motif. */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --ink:#142033; --muted:#5a6678; --line:#d9dfe7;
+  --accent:#0b6e6e; --accent-ink:#ffffff; --milestone:#d98e04; --good:#1f8a4c; --bad:#b3261e;
+  --tint:#e4f1f0;
+  --display:'Bricolage Grotesque',system-ui,sans-serif; --body:'IBM Plex Sans',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1622; --surface:#152233; --ink:#e8edf4; --muted:#9aa8bb; --line:#27384d;
+    --accent:#4fc3bd; --accent-ink:#06201f; --milestone:#f0b429; --good:#4cc380; --bad:#ff8a80; --tint:#143236;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1622; --surface:#152233; --ink:#e8edf4; --muted:#9aa8bb; --line:#27384d;
+  --accent:#4fc3bd; --accent-ink:#06201f; --milestone:#f0b429; --good:#4cc380; --bad:#ff8a80; --tint:#143236;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.6 var(--body)}
+a{color:var(--accent)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--milestone);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);line-height:1.12;text-wrap:balance;margin:0}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.mono{font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+
+header.top{border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:5}
+.top .wrap{display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:56px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.brand{font:700 18px var(--display);background:none;border:0;padding:0;display:flex;gap:10px;align-items:center}
+.brand i{display:inline-block;width:22px;height:12px;background:var(--accent);border-radius:2px;box-shadow:8px 6px 0 -0px var(--milestone)}
+nav.main{display:flex;gap:4px;flex-wrap:wrap}
+nav.main button{background:none;border:0;padding:8px 12px;border-radius:6px;font-weight:500;color:var(--muted)}
+nav.main button[aria-current="page"]{color:var(--ink);background:var(--tint)}
+.meter{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.meter b{display:block;width:110px;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.meter b span{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+
+/* hero */
+.hero{padding:44px 0 28px}
+.hero h1{font-size:clamp(34px,6vw,62px);font-weight:700;max-width:16ch}
+.hero p.lead{font-size:19px;max-width:56ch;color:var(--muted);margin:16px 0 22px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:11px 18px;font-weight:600}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.sm{padding:6px 12px;font-size:14px}
+.gantt{margin:30px 0 6px;display:grid;gap:7px;max-width:680px}
+.gantt div{display:grid;grid-template-columns:130px 1fr;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.gantt span.bar{display:block;height:14px;border-radius:3px;background:var(--accent);opacity:.85}
+.gantt .track{position:relative;height:14px;background:repeating-linear-gradient(90deg,transparent 0 calc(12.5% - 1px),var(--line) calc(12.5% - 1px) 12.5%)}
+.gantt .track .bar{position:absolute;top:0}
+.gantt .ms{position:absolute;top:0;width:14px;height:14px;background:var(--milestone);transform:rotate(45deg) scale(.8)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px;padding-bottom:20px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:8px;text-align:left}
+button.card{width:100%}
+button.card:hover{border-color:var(--accent)}
+.card h3{font-size:20px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.card .meta{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:8px}
+.badge{font:500 12px var(--mono);padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--accent)}
+.badge.done{background:var(--good);color:#fff}
+
+/* module view */
+.layout{display:grid;grid-template-columns:260px 1fr;gap:28px;padding:28px 0 60px}
+.rail{display:flex;flex-direction:column;gap:2px;position:sticky;top:76px;align-self:start}
+.rail button{display:grid;grid-template-columns:28px 1fr;gap:8px;text-align:left;background:none;border:0;padding:9px 8px;border-radius:8px;color:var(--muted);align-items:start}
+.rail button .n{font:500 12px var(--mono);border:1px solid var(--line);border-radius:4px;text-align:center;padding:1px 0;margin-top:2px}
+.rail button[aria-current="true"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.rail button.done .n{background:var(--good);border-color:var(--good);color:#fff}
+.lesson{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:28px;min-width:0}
+.lesson h2{font-size:clamp(28px,4vw,40px);margin:6px 0 10px}
+.lesson .goal{font-size:18px;color:var(--muted);margin:0 0 18px;max-width:62ch}
+.lesson h3{font-size:19px;margin:26px 0 8px}
+.lesson p,.lesson li{max-width:66ch}
+.lesson ul,.lesson ol{padding-left:20px;display:grid;gap:6px;margin:8px 0}
+.callout{border-left:4px solid var(--milestone);background:var(--tint);padding:12px 16px;border-radius:0 8px 8px 0;margin:18px 0;max-width:66ch}
+.callout b{font-family:var(--display)}
+.prompt{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
+.prompt header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;background:var(--tint);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.prompt pre{margin:0;padding:14px;white-space:pre-wrap;word-break:break-word;font:400 14px/1.55 var(--mono);background:var(--bg)}
+.ex{border:1px dashed var(--accent);border-radius:10px;padding:14px 16px;margin:18px 0}
+.lesson footer{display:flex;justify-content:space-between;gap:12px;margin-top:30px;padding-top:18px;border-top:1px solid var(--line);flex-wrap:wrap}
+label.chk{display:flex;gap:10px;align-items:center;font-weight:500}
+label.chk input{width:20px;height:20px;accent-color:var(--accent)}
+
+/* library + quiz */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 20px}
+.chip{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.page-h{padding:36px 0 6px}
+.page-h h1{font-size:clamp(30px,5vw,48px)}
+.page-h p{color:var(--muted);max-width:60ch;font-size:18px}
+.opts{display:grid;gap:10px;margin:16px 0}
+.opt{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.opt:hover:not([disabled]){border-color:var(--accent)}
+.opt.right{border-color:var(--good);background:var(--tint)}
+.opt.wrong{border-color:var(--bad)}
+.fb{padding:12px 14px;border-radius:8px;background:var(--tint);margin:8px 0 14px;max-width:66ch}
+.qbox{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:26px;max-width:760px;margin:16px 0 60px}
+.qbox h2{font-size:24px;margin:6px 0}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+footer.site{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);font-size:14px}
+
+@media (max-width:820px){
+  .layout{grid-template-columns:1fr}
+  .rail{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:6px}
+  .rail button{grid-template-columns:auto;min-width:46px;padding:8px}
+  .rail button span.t{display:none}
+  .lesson{padding:20px 16px}
+  .gantt div{grid-template-columns:96px 1fr}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <button class="brand" id="brand"><i></i>Claude for Project Managers</button>
+    <nav class="main" aria-label="Sections">
+      <button data-go="home" id="nav-home">Course</button>
+      <button data-go="library" id="nav-library">Prompt library</button>
+      <button data-go="quiz" id="nav-quiz">Check your skills</button>
+    </nav>
+    <div class="meter" aria-label="Course progress"><b><span id="bar"></span></b><span id="pct">0 of 7 done</span></div>
+  </div>
+</header>
+
+<main id="view"></main>
+<div class="toast" id="toast" role="status"></div>
+<footer class="site"><div class="wrap">Prompts are starting points. Check every number, date and name Claude produces before it reaches a stakeholder, and keep confidential project data within your organization's approved tools.</div></footer>
+
+<script>
+(function(){
+var MODULES=[
+{id:"foundations",n:1,title:"Talk to Claude like a team member",min:20,
+ goal:"Write requests that get a usable first draft instead of a generic answer.",
+ summary:"Context, task, constraints and format: the four parts of a prompt that works.",
+ body:[
+ ["p","Claude does not know your project, your sponsor or your deadline until you say so. Most weak answers come from missing context, not a weak model. Treat each request like a hand-off to a capable new colleague who starts today."],
+ ["h","The four parts"],
+ ["ul",["<b>Context.</b> Project, stage, audience, what has happened so far.","<b>Task.</b> One clear verb: draft, compare, list, rewrite, critique.","<b>Constraints.</b> Length, tone, what to avoid, what is fixed (budget, date).","<b>Format.</b> Table, bullets, email, one page. Say who will read it."]],
+ ["prompt","Weak vs strong","I'm the PM on a 9-month ERP migration for a 400-person logistics firm. We are in month 3, build phase. The steering committee meets Thursday and the CFO is worried about cost.\n\nDraft a one-page status update for the committee. Use the facts below only. Do not invent numbers. If something is missing, list it as a question at the end.\n\nFormat: overall status (RAG), three achievements, top three risks with owner, decisions needed.\n\nFacts:\n[paste your notes]"],
+ ["callout","Ask for questions first","For anything big, end the prompt with: <i>Before you start, ask me up to five questions that would improve your answer.</i> It takes a minute and replaces a lot of rewrites."],
+ ["h","Iterate, do not restart"],
+ ["p","Reply with edits the way you would to a teammate: shorter, more direct, move the risks to the top, make the tone less alarming for the CFO. Each round keeps the context you already gave."]
+ ],
+ ex:"Pick a real update you owe someone this week. Write the prompt using all four parts, run it, then give two rounds of feedback."},
+{id:"planning",n:2,title:"Plan and scope faster",min:25,
+ goal:"Turn a vague brief into a charter, work breakdown and first-pass estimate you can pressure-test.",
+ summary:"Charters, WBS, dependencies and estimate ranges.",
+ body:[
+ ["p","Claude is strong at structure. Give it a messy brief and it produces a first draft of the artifacts you would have built anyway, so your time goes to judgment: what is missing, what is unrealistic, what the sponsor will push back on."],
+ ["prompt","Charter from a messy brief","Here is the sponsor's email and my meeting notes about a new customer portal.\n\nProduce a draft project charter: objectives (measurable), scope in and out, assumptions, constraints, key stakeholders, success criteria, and top risks.\n\nMark every item you inferred rather than read from the material with [ASSUMED] so I can confirm it.\n\n[paste email and notes]"],
+ ["prompt","Work breakdown and dependencies","Using the charter above, create a work breakdown structure to level 3. Then list the dependencies between work packages and flag the likely critical path. Give each package an effort range (low, likely, high) in days with the reasoning, and note which estimates you are least sure about."],
+ ["callout","Estimates are a conversation starter","Claude does not know your team's velocity. Use its ranges to find gaps and ask better questions, then replace them with your team's numbers."],
+ ["h","Try the challenge move"],
+ ["prompt","Red-team the plan","Act as a skeptical PMO reviewer. Read this plan and give me the ten questions most likely to be asked in the approval meeting, ranked by how awkward they would be to answer. Suggest a one-line answer to each."]
+ ],
+ ex:"Take a project you are about to start. Generate a charter draft, mark the [ASSUMED] items, and confirm or correct each with a stakeholder."},
+{id:"schedule",title:"Schedules, dependencies and capacity",min:25,
+ goal:"Build a timeline with milestones, map what depends on what, and check whether the team can actually deliver it.",
+ summary:"Timelines, milestones, dependency mapping and resource planning.",
+ body:[
+ ["p","A schedule is a set of claims about the future. Claude helps you write the claims down quickly and then challenge them: which tasks wait on others, where one person is booked twice, and which milestone has no slack."],
+ ["prompt","Timeline with milestones","From this work breakdown and a fixed go-live date of 14 March, draft a timeline by week. Mark milestones (decision points, hand-offs, approvals) separately from tasks. Show the float for each milestone and flag any with less than one week."],
+ ["prompt","Dependency map","List every dependency in this plan as: predecessor, successor, type (finish-to-start, start-to-start, external), and what happens if it is late. Highlight dependencies on people or vendors outside the team and suggest a check-in date for each."],
+ ["prompt","Capacity check","Here is the team roster with availability and the task list with effort estimates. Compare demand with capacity week by week. Show who is over 100% and which weeks have the largest gap. Suggest three ways to close the gap and what each costs."],
+ ["callout","Say what is fixed","Tell Claude which dates or people cannot move. Otherwise it may solve a problem by shifting something you cannot shift."],
+ ["h","Ask for a picture"],
+ ["p","Ask for the timeline as a table or a simple Gantt-style chart you can drop into a deck. Check that the dates add up against your calendar and public holidays before sharing."]
+ ],
+ ex:"Take a plan with at least ten tasks. Generate the dependency list, then find the one dependency you had not written down before."},
+{id:"budget",title:"Budget and scope control",min:20,
+ goal:"Summarize spend clearly and handle change requests with facts instead of arguments.",
+ summary:"Budget tracking summaries and scope change requests.",
+ body:[
+ ["p","Budget and scope problems grow when nobody writes down the trade-off. Claude is useful for turning raw numbers and informal requests into short, structured documents that a sponsor can decide on."],
+ ["prompt","Budget summary","Using the attached budget export, write a summary for the sponsor: approved budget, spend to date, committed but not yet spent, forecast at completion, and variance. List the three lines driving the variance and what we plan to do about each. Show every calculation so I can check it."],
+ ["prompt","Change request assessment","A stakeholder has asked for the feature below. Write a change request that states the request, the reason, what it affects (scope, schedule, cost, risk, quality), three options (accept, defer, decline) with consequences, and a recommendation. Leave cost fields blank unless the numbers are in the material."],
+ ["callout","Never let it invent numbers","Add this line to any financial prompt: <i>Use only the figures I provide. If a figure is missing, say so.</i>"],
+ ["prompt","Reply to a scope request","Draft a reply to this stakeholder that takes the request seriously, explains what it would displace, and offers a next step. Warm, clear and no promises."]
+ ],
+ ex:"Take a recent informal request. Turn it into a change request with three options and see which option your sponsor would choose."},
+{id:"risk",n:3,title:"Risks, issues and decisions",min:20,
+ goal:"Surface risks earlier and make decisions traceable.",
+ summary:"Pre-mortems, risk registers and decision logs.",
+ body:[
+ ["p","Risk work suffers from blind spots: the team sees what it already worries about. Claude brings a wider range of failure modes, which you then filter with local knowledge."],
+ ["prompt","Pre-mortem","It is six months from now and this project has failed. Based on the plan below, write the ten most plausible reasons, covering people, process, technology, vendors, regulation and organizational change. For each, give an early warning sign I could monitor."],
+ ["prompt","Register from raw notes","Turn these meeting notes into a risk register table with columns: ID, risk (cause, event, impact), probability (1-5), impact (1-5), score, owner (blank if unknown), mitigation, trigger. Do not guess owners."],
+ ["prompt","Decision log entry","Summarize this thread as a decision record: decision, date, who decided, options considered, reasons, trade-offs accepted, and what would make us revisit it. Keep it under 150 words."],
+ ["callout","Scores are opinions","Treat probability and impact scores as a draft for the team to calibrate. The value is in the conversation they trigger."]
+ ],
+ ex:"Run a pre-mortem on your current project. Bring the top three results to your next team meeting."},
+{id:"stakeholders",n:4,title:"Stakeholders and communication",min:25,
+ goal:"Write clear updates and hard messages in less time, in the right tone for each audience.",
+ summary:"Status reports, exec summaries and difficult emails.",
+ body:[
+ ["p","Communication is where PMs spend much of the week. Claude is a strong drafter and a good editor, particularly when you tell it who reads the message and what you want them to do."],
+ ["prompt","Same facts, three audiences","Rewrite this status update three ways: (1) for the executive sponsor, five lines, decisions first; (2) for the delivery team, detailed and action-oriented; (3) for an external vendor, factual and neutral with no internal commentary. Keep every number identical across versions."],
+ ["prompt","Deliver bad news","I need to tell the sponsor that go-live will slip by three weeks because the vendor delivered the integration late. Draft an email that states the new date up front, explains the cause without blaming, gives two recovery options with trade-offs, and asks for a decision by Friday. Calm and direct tone."],
+ ["prompt","Stakeholder map","From these notes, list each stakeholder with their likely interests, concerns, influence, and a suggested engagement approach. Mark anything inferred rather than stated."],
+ ["callout","You own the message","Read every draft aloud before sending. Check names, dates and commitments. Claude can word a promise but only you can make one."]
+ ],
+ ex:"Take your last status report and ask Claude to produce the sponsor version. Compare it with what you sent."},
+{id:"meetings",n:5,title:"Meetings, notes and follow-through",min:20,
+ goal:"Leave every meeting with owners, dates and a record, with minimal admin.",
+ summary:"Agendas, action extraction and retrospectives.",
+ body:[
+ ["prompt","Agenda that earns its time","Draft a 45-minute agenda for a steering committee. Goal: decide whether to approve the change request below. Include time boxes, who leads each item, the pre-read, and the decision we need at the end.\n\n[change request]"],
+ ["prompt","Actions from a transcript","From this transcript, extract: decisions made, action items (owner, due date, as stated), open questions, and anything that sounds like agreement but has no owner. Quote the line each action came from so I can verify it."],
+ ["prompt","Retrospective synthesis","Here are 40 anonymous retro comments. Group them into themes, count each theme, pick the three most actionable, and suggest one experiment per theme for the next sprint."],
+ ["callout","Verify against the source","Asking Claude to quote the originating line makes checking fast. Do this for anything that assigns work or money."]
+ ],
+ ex:"Paste notes from your last meeting and ask for decisions, actions and unowned items. Count what you would have missed."},
+{id:"closeout",title:"Sprints, lessons learned and closeout",min:20,
+ goal:"Capture what the team learned each cycle and close projects with a record others can use.",
+ summary:"Sprint notes, retrospectives, lessons learned and closeout reports.",
+ body:[
+ ["p","Learning gets lost because writing it up is the last job on a busy week. Claude turns raw notes into a clean record, so the habit survives."],
+ ["prompt","Sprint review note","From these sprint board notes and demo comments, write a sprint summary: goal, what was completed, what carried over and why, what stakeholders said, and the one thing to change next sprint. Under 250 words."],
+ ["prompt","Lessons learned report","From the project notes, risks log and retro comments below, draft a lessons-learned report. For each lesson give: situation, what happened, the effect, and a recommendation another team could act on. Separate lessons that apply to any project from ones specific to this team."],
+ ["prompt","Closeout report","Draft a project closeout report covering: objectives and whether each was met, deliverables, schedule and budget against baseline, benefits expected and when they will be measured, open items with owners, handover to operations, and thanks to contributors. Mark gaps in the material as [MISSING]."],
+ ["callout","Record while it is fresh","Run the lessons prompt at each milestone, not just at the end. Late lessons are vague and early ones are specific."]
+ ],
+ ex:"Paste your last sprint or milestone notes. Produce the summary and share it with the team for corrections."},
+{id:"data",n:6,title:"Data, reporting and dashboards",min:30,
+ goal:"Analyze trackers and exports without waiting on an analyst.",
+ summary:"Spreadsheets, burn-down analysis and reporting.",
+ body:[
+ ["p","Upload an export from your tracker or a spreadsheet and ask questions in plain language. Claude can run the calculation, show its method and build a chart or a simple dashboard page you can share."],
+ ["prompt","Explore a tracker export","I've attached a Jira export. First describe the columns and any data quality issues. Then answer: how many items are overdue, which epics are slipping the most against their original dates, and which assignees carry more than 150% of the team's median load. Show how you computed each answer."],
+ ["prompt","Forecast with ranges","Using the throughput by week in the attached sheet, estimate when 120 remaining items will finish. Give a range at 50% and 85% confidence and state the assumptions. Do not give a single date."],
+ ["prompt","Build the report","Create a one-page project health dashboard from this data: schedule variance, budget burn versus plan, open risks by severity, and milestones in the next 30 days. Label the source of every number."],
+ ["callout","Ask for the method","If you cannot see how a number was produced, ask again. Spot-check two or three values against the raw file before presenting."]
+ ],
+ ex:"Export one real tracker view. Ask for three questions you usually pay someone to answer."},
+{id:"workflows",n:7,title:"Build repeatable workflows",min:25,
+ goal:"Turn what works into routines your whole team can run.",
+ summary:"Projects, connected tools, skills and scheduled tasks.",
+ body:[
+ ["p","Once a prompt works, stop retyping it. Group related work so Claude keeps the context, connect the tools where your data lives, and schedule recurring work."],
+ ["ul",["<b>Projects.</b> Keep the charter, glossary and past updates together so each new chat starts informed.","<b>Connected apps.</b> Link your calendar, email, documents and tracker so Claude can read the source instead of your paraphrase.","<b>Skills.</b> Save a procedure, such as your weekly status format, so it runs the same way each time.","<b>Scheduled tasks.</b> Have Claude draft Friday's status from the week's activity and have it waiting for you."]],
+ ["prompt","Weekly status routine","Every Friday at 2pm, look at this week's calendar events, project emails and tracker changes. Draft my status update in our standard format (RAG, achievements, risks, decisions needed). Mark anything you could not confirm. Do not send anything."],
+ ["callout","Keep a person in the loop","Let Claude draft and prepare. Keep sending, approving and committing as your own actions."],
+ ["h","A 30-day path"],
+ ["ol",["Week 1: use the four-part prompt on three real tasks.","Week 2: run a pre-mortem and a charter review on live work.","Week 3: connect one data source and automate one report.","Week 4: save your best prompts as a team routine and share it."]]
+ ],
+ ex:"Pick the task you repeat most each week. Write it as a routine and run it twice before changing anything."},
+{id:"assistants",title:"Advanced prompting and project assistants",min:25,
+ goal:"Set up a project assistant that already knows your project, and write prompts that stay reliable on complex work.",
+ summary:"Advanced prompting, project assistants and weekly review packs.",
+ body:[
+ ["p","A project assistant is a saved workspace with your charter, glossary, templates and past updates, plus standing instructions. Every new chat starts with context, so your prompts can be short."],
+ ["h","Standing instructions to write once"],
+ ["prompt","Project assistant instructions","You are the assistant to the project manager of the Customer Portal project. Always: use the glossary in the project files; keep updates under one page; mark any figure you cannot trace to a file as [UNVERIFIED]; ask a clarifying question when a request could mean two things; never draft messages that commit the team to dates or costs. Default format for updates: status, achievements, risks, decisions needed."],
+ ["h","Advanced techniques"],
+ ["ul",["<b>Examples.</b> Paste one good past status report and say <i>match this style and structure</i>.","<b>Step by step.</b> For analysis, ask Claude to list assumptions first, then calculate, then summarize.","<b>Roles.</b> Ask it to review your plan as a skeptical finance lead, then as a delivery engineer.","<b>Checks.</b> Finish with <i>list anything in your answer that you were not sure about</i>."]],
+ ["prompt","Weekly review pack","Using this week's tracker export, meeting notes and emails, assemble a review pack: one-page status, schedule and budget variance, top five risks with movement since last week, decisions needed this week, and five questions the sponsor is likely to ask with suggested answers. Cite the file each item came from."],
+ ["callout","Version your instructions","Keep a dated copy of your assistant instructions. When the output drifts, you can see what changed."]
+ ],
+ ex:"Create a project with your charter and one past status report. Write the standing instructions, then ask for this week's update in one line."},
+{id:"casestudy",title:"End-to-end case study",min:20,
+ goal:"Run the full set of workflows on one project and decide what to keep.",
+ summary:"A complete project from charter to closeout, then a workflow review.",
+ body:[
+ ["p","This case study ties the modules together. Imagine a 12-week project to launch a customer self-service portal for a regional retailer. You are the PM and the sponsor is the COO."],
+ ["ol",["<b>Week 0.</b> Paste the sponsor's email. Generate the charter and confirm the [ASSUMED] items.","<b>Week 1.</b> Build the work breakdown, dependencies and capacity check. Find the critical path.","<b>Week 2.</b> Run a pre-mortem and set up the risk register.","<b>Weekly.</b> Meeting actions, status update and review pack from the assistant.","<b>Week 6.</b> A change request arrives. Assess it with three options.","<b>Week 9.</b> Vendor slips. Draft the bad-news email and a recovery plan.","<b>Week 12.</b> Lessons learned and closeout report."]],
+ ["prompt","Workflow review","Here are the prompts I used on this project and how long each task took before and after using Claude. Identify which tasks saved the most time, which produced output I had to heavily rework, and which I should stop delegating. Suggest three changes to my routine for next project."],
+ ["callout","Measure it","Note minutes spent and rework for each task type for a month. Keep what saves time without lowering quality, and drop the rest."],
+ ["h","Your next steps"],
+ ["ul",["Choose three workflows and run them on a live project this month.","Save your best prompts as team routines.","Share one lesson with your PMO."]]
+ ],
+ ex:"Write your own mini case study for a real project: list the five points where Claude would help most and the one where it should not."}
+];
+MODULES.forEach(function(m,i){m.n=i+1});
+
+var LIB=[
+["Planning","Charter draft","Draft a project charter from the notes below. Mark every inferred item [ASSUMED].\n\n[notes]"],
+["Planning","Scope creep check","Compare this change request with the approved scope. List what is new, what it affects (cost, time, quality, risk), and three options for the sponsor."],
+["Planning","Estimate sanity check","Review these estimates. Flag any that look low for the work described, any hidden dependencies, and what is missing from the list. Do not change the numbers, only comment."],
+["Risk","Pre-mortem","Assume this project failed. Give ten plausible causes with an early warning sign for each."],
+["Risk","Mitigation options","For this risk, suggest four mitigations: avoid, reduce, transfer, accept. Give cost, effort and residual risk for each."],
+["Communication","Exec summary","Condense this report to five lines for a sponsor: status, why, what changed, what I need from them, by when."],
+["Communication","Tone check","Read this email as the recipient. Where might it sound defensive, vague or alarming? Suggest a rewrite that keeps the facts and lowers the temperature."],
+["Communication","Escalation note","Write a short escalation to the director: the issue, impact with numbers, what I tried, the decision I need and the deadline. No blame."],
+["Meetings","Actions from notes","Extract decisions, actions (owner, due date) and open questions. Quote the line each came from."],
+["Meetings","Pre-read","Write a one-page pre-read for tomorrow's meeting from these documents: context, options, recommendation, decision needed."],
+["Data","Tracker analysis","Describe this export, flag data quality problems, then list overdue items and the biggest slippage by epic. Show the method."],
+["Data","Forecast range","From weekly throughput, forecast completion at 50% and 85% confidence. State assumptions."],
+["Planning","Timeline and milestones","Draft a week-by-week timeline for this plan with milestones separate from tasks. Show float and flag milestones with under a week of slack."],
+["Planning","Dependency map","List dependencies as predecessor, successor, type and consequence if late. Flag external ones."],
+["Planning","Capacity check","Compare task effort with team availability by week. Show who is over 100% and three ways to close the gap."],
+["Budget","Budget summary","Summarize approved budget, spend, commitments, forecast and variance. Show every calculation and use only my figures."],
+["Budget","Change request","Write a change request with impact on scope, time, cost and risk, three options and a recommendation. Leave unknown costs blank."],
+["Closeout","Sprint summary","Summarize this sprint: goal, completed, carried over and why, stakeholder feedback and one change for next sprint."],
+["Closeout","Closeout report","Draft a closeout report: objectives met, deliverables, baseline versus actual, benefits to measure, open items and handover. Mark gaps [MISSING]."],
+["Workflow","Assistant instructions","Write standing instructions for a project assistant: our glossary, update format, how to mark unverified figures and what it must never commit to."],
+["Workflow","Weekly review pack","Assemble a weekly pack: status, variances, top risks with movement, decisions needed and likely sponsor questions. Cite sources."],
+["Coaching","Interview practice","Play a skeptical sponsor. Ask me one hard question at a time about my project plan, wait for my answer, then critique it."],
+["Coaching","Lessons learned","From these project notes, write a lessons-learned summary: what worked, what did not, what to change, and which items are specific to this team versus general."]
+];
+
+var QUIZ=[
+{q:"Your first answer from Claude is generic. What most improves the next one?",o:["Ask the same thing again","Add context: project, audience, constraints and format","Make the prompt shorter","Switch to a new chat"],a:1,e:"Missing context is the usual cause. Say who it is for, what stage you are in, and what the output should look like."},
+{q:"Claude drafts a risk register and assigns owners you never mentioned. What should you do?",o:["Accept them, it has seen the notes","Treat owners as blank until confirmed, and tell Claude not to guess","Delete the register","Send it to the team to sort out"],a:1,e:"Ask Claude to leave unknown fields blank or flag them, then confirm with real people."},
+{q:"Which request is most likely to produce a useful status update?",o:["Write a status report","Write a status report for my project","Write a one-page sponsor update using only these facts, with RAG, risks with owners and decisions needed","Write something professional about the project"],a:2,e:"It names the audience, the source of facts, the structure and the length."},
+{q:"You upload a tracker export and Claude reports 14 overdue items. What is the best next step?",o:["Present the number","Ask how it was calculated and spot-check a few rows in the file","Ask it to be more confident","Ignore it"],a:1,e:"Ask for the method and verify a sample before the number reaches anyone."},
+{q:"Which task should stay with you rather than be handed fully to Claude?",o:["Formatting meeting notes","Committing the team to a new delivery date","Drafting a pre-read","Grouping retro comments"],a:1,e:"Claude can prepare the options. Commitments and approvals are your decisions."},
+{q:"A stakeholder asks for a late feature. What should the change request include?",o:["A yes or no","The request, effects on scope, schedule, cost and risk, options and a recommendation","Only the new cost","A list of reasons to decline"],a:1,e:"A decision-ready change request shows the trade-offs and options, not just an answer."},
+{q:"You ask for a budget summary and Claude fills a missing cost with an estimate. Which instruction prevents this?",o:["Be more accurate","Use only the figures provided and say what is missing","Round all numbers","Write less"],a:1,e:"Tell it to use only your figures and to flag gaps, then check the calculations."},
+{q:"What is the main advantage of a saved project assistant?",o:["It never makes errors","Each chat starts with your charter, glossary and format, so prompts can be short","It sends emails for you","It replaces the sponsor"],a:1,e:"Persistent context and standing instructions save retyping and keep outputs consistent."},
+{q:"You repeat the same weekly report prompt every Friday. What fits best?",o:["Keep retyping it","Save it as a repeatable routine and schedule the draft","Ask a teammate to do it","Stop reporting weekly"],a:1,e:"Repeated work is a good candidate for a saved routine with a scheduled draft you review."}
+];
+
+var KEY="pm-portal-progress", done={};
+try{done=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){done={}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(done))}catch(e){}}
+var view=document.getElementById("view");
+function $(s,r){return (r||document).querySelector(s)}
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function toast(t){var el=$("#toast");el.textContent=t;el.classList.add("on");setTimeout(function(){el.classList.remove("on")},1600)}
+function copy(text){
+  function fallback(){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}document.body.removeChild(ta);toast(ok?"Copied":"Select the text and copy it")}
+  try{navigator.clipboard.writeText(text).then(function(){toast("Copied")},fallback)}catch(e){fallback()}
+}
+function progress(){
+  var c=MODULES.filter(function(m){return done[m.id]}).length;
+  $("#bar").style.width=(c/MODULES.length*100)+"%";
+  $("#pct").textContent=c+" of "+MODULES.length+" done";
+}
+function setNav(k){["home","library","quiz"].forEach(function(x){var b=$("#nav-"+x);if(x===k)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")})}
+
+function promptBlock(title,text,idx){
+  return '<div class="prompt"><header><span class="mono">'+esc(title)+'</span><button class="btn sm" data-copy="'+idx+'">Copy prompt</button></header><pre>'+esc(text)+'</pre></div>';
+}
+var copyStore=[];
+function reg(t){copyStore.push(t);return copyStore.length-1}
+
+function home(){
+  setNav("home");
+  var cards=MODULES.map(function(m){
+    return '<button class="card" data-go="'+m.id+'"><span class="mono">Module '+m.n+' · '+m.min+' min</span><h3>'+m.title+'</h3><p>'+m.summary+'</p><div class="meta"><span class="badge'+(done[m.id]?' done':'')+'">'+(done[m.id]?'Complete':'Start')+'</span></div></button>';
+  }).join("");
+  view.innerHTML='<div class="wrap"><section class="hero"><span class="mono">Self-paced · about 4.5 hours · twelve modules</span><h1>Run projects with Claude beside you</h1><p class="lead">Practical lessons, copy-ready prompts and short exercises for planning, schedules, budget, risk, communication, sprints, closeout, reporting and project assistants. Every module ends with something to try on real work.</p><div class="cta"><button class="btn" data-go="foundations">Start module 1</button><button class="btn alt" data-go="library">Browse prompts</button></div>'+
+  '<div class="gantt" aria-hidden="true"><div><span>Plan</span><span class="track"><span class="bar" style="left:0;width:30%"></span></span></div><div><span>Risks</span><span class="track"><span class="bar" style="left:22%;width:26%"></span></span></div><div><span>Communicate</span><span class="track"><span class="bar" style="left:40%;width:34%"></span></span></div><div><span>Report</span><span class="track"><span class="bar" style="left:62%;width:26%"></span><span class="ms" style="left:90%"></span></span></div></div></section>'+
+  '<h2 style="font-size:26px;margin:20px 0 14px">Modules</h2><div class="grid">'+cards+'</div></div>';
+}
+
+function module(id){
+  var m=MODULES.filter(function(x){return x.id===id})[0]; if(!m){return home()}
+  setNav("home");
+  var i=MODULES.indexOf(m), prev=MODULES[i-1], next=MODULES[i+1];
+  var rail=MODULES.map(function(x){return '<button data-go="'+x.id+'" class="'+(done[x.id]?'done':'')+'" aria-current="'+(x.id===id)+'" aria-label="Module '+x.n+': '+x.title+'"><span class="n">'+(done[x.id]?'✓':x.n)+'</span><span class="t">'+x.title+'</span></button>'}).join("");
+  var body=m.body.map(function(b){
+    if(b[0]==="p")return '<p>'+b[1]+'</p>';
+    if(b[0]==="h")return '<h3>'+b[1]+'</h3>';
+    if(b[0]==="ul")return '<ul>'+b[1].map(function(x){return '<li>'+x+'</li>'}).join("")+'</ul>';
+    if(b[0]==="ol")return '<ol>'+b[1].map(function(x){return '<li>'+x+'</li>'}).join("")+'</ol>';
+    if(b[0]==="callout")return '<div class="callout">'+b[1]+'</div>';
+    if(b[0]==="prompt")return promptBlock(b[1],b[2],reg(b[2]));
+    return "";
+  }).join("");
+  view.innerHTML='<div class="wrap"><div class="layout"><nav class="rail" aria-label="Modules">'+rail+'</nav><article class="lesson"><span class="mono">Module '+m.n+' of '+MODULES.length+' · '+m.min+' min</span><h2>'+m.title+'</h2><p class="goal">'+m.goal+'</p>'+body+
+  '<div class="ex"><span class="mono">Your exercise</span><p style="margin:6px 0 0">'+m.ex+'</p></div>'+
+  '<footer><label class="chk"><input type="checkbox" id="donechk" '+(done[m.id]?'checked':'')+'> Mark module complete</label><span style="display:flex;gap:8px">'+
+  (prev?'<button class="btn alt" data-go="'+prev.id+'">Back</button>':'')+
+  (next?'<button class="btn" data-go="'+next.id+'">Next module</button>':'<button class="btn" data-go="quiz">Check your skills</button>')+'</span></footer></article></div></div>';
+  $("#donechk").addEventListener("change",function(e){done[m.id]=e.target.checked;if(!e.target.checked)delete done[m.id];save();progress();module(id)});
+}
+
+function library(){
+  setNav("library");
+  var cats=["All"].concat(LIB.map(function(p){return p[0]}).filter(function(v,i,a){return a.indexOf(v)===i}));
+  var cur=library.cur||"All";
+  var chips=cats.map(function(c){return '<button class="chip" data-cat="'+c+'" aria-pressed="'+(c===cur)+'">'+c+'</button>'}).join("");
+  var cards=LIB.filter(function(p){return cur==="All"||p[0]===cur}).map(function(p){
+    return '<div class="card"><span class="mono">'+p[0]+'</span><h3>'+p[1]+'</h3><pre style="margin:0;white-space:pre-wrap;font:400 13px/1.5 var(--mono);color:var(--muted)">'+esc(p[2])+'</pre><div class="meta"><button class="btn sm" data-copy="'+reg(p[2])+'">Copy prompt</button></div></div>';
+  }).join("");
+  view.innerHTML='<div class="wrap"><div class="page-h"><h1>Prompt library</h1><p>Replace anything in [brackets] with your own material. Add who the reader is and what you want them to do.</p></div><div class="chips" role="group" aria-label="Filter by category">'+chips+'</div><div class="grid">'+cards+'</div></div>';
+  view.querySelectorAll("[data-cat]").forEach(function(b){b.addEventListener("click",function(){library.cur=b.getAttribute("data-cat");library()})});
+}
+
+var qs={i:0,score:0,answered:false};
+function quiz(){
+  setNav("quiz");
+  var box;
+  if(qs.i>=QUIZ.length){
+    var msg=qs.score>=7?"You are ready to use Claude on live project work.":qs.score>=5?"Solid base. Revisit the first module and the communication module, then try the exercises.":"Start with module 1 and work through the exercises.";
+    box='<div class="qbox"><span class="mono">Result</span><h2>'+qs.score+' of '+QUIZ.length+' correct</h2><p>'+msg+'</p><div class="cta"><button class="btn" id="again">Try again</button><button class="btn alt" data-go="home">Back to course</button></div></div>';
+  } else {
+    var q=QUIZ[qs.i];
+    box='<div class="qbox"><span class="mono">Question '+(qs.i+1)+' of '+QUIZ.length+'</span><h2>'+q.q+'</h2><div class="opts">'+q.o.map(function(o,k){return '<button class="opt" data-k="'+k+'">'+o+'</button>'}).join("")+'</div><div id="fbk"></div></div>';
+  }
+  view.innerHTML='<div class="wrap"><div class="page-h"><h1>Check your skills</h1><p>Nine scenario questions. Nothing is stored or sent anywhere.</p></div>'+box+'</div>';
+  qs.answered=false;
+  var again=$("#again"); if(again)again.addEventListener("click",function(){qs={i:0,score:0,answered:false};quiz()});
+  view.querySelectorAll(".opt").forEach(function(b){b.addEventListener("click",function(){
+    if(qs.answered)return; qs.answered=true;
+    var k=+b.getAttribute("data-k"), q=QUIZ[qs.i];
+    view.querySelectorAll(".opt").forEach(function(x){x.disabled=true;if(+x.getAttribute("data-k")===q.a)x.classList.add("right")});
+    if(k===q.a)qs.score++; else b.classList.add("wrong");
+    $("#fbk").innerHTML='<div class="fb"><b>'+(k===q.a?"Correct. ":"Not quite. ")+'</b>'+q.e+'</div><button class="btn" id="nq">'+(qs.i+1<QUIZ.length?"Next question":"See result")+'</button>';
+    $("#nq").addEventListener("click",function(){qs.i++;quiz()});
+  })});
+}
+
+function route(){
+  var h=(location.hash||"").replace("#","");
+  window.scrollTo(0,0);
+  if(h==="library")library();
+  else if(h==="quiz"){qs={i:0,score:0,answered:false};quiz()}
+  else if(h&&MODULES.some(function(m){return m.id===h}))module(h);
+  else home();
+}
+function go(k){ if(k==="home")k="course"; try{location.hash=k}catch(e){} if(!location.hash||location.hash==="#"+k){} }
+document.addEventListener("click",function(e){
+  var g=e.target.closest("[data-go]"); if(g){var k=g.getAttribute("data-go");if(k==="home"){history.replaceState?location.hash="course":0}else location.hash=k;return}
+  var c=e.target.closest("[data-copy]"); if(c){copy(copyStore[+c.getAttribute("data-copy")])}
+});
+$("#brand").addEventListener("click",function(){location.hash="course"});
+window.addEventListener("hashchange",function(){copyStore=[];route()});
+progress(); route();
+})();
+</script>
+</body>
+</html>
