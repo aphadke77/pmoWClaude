@@ -116,6 +116,15 @@ label.chk input{width:20px;height:20px;accent-color:var(--accent)}
 .toast.on{opacity:1}
 footer.site{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--muted);font-size:14px}
 
+.cert-form{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:14px 0 4px}
+.cert-form label{display:flex;flex-direction:column;gap:6px;font-weight:500;flex:1 1 260px}
+.cert-form input{font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.small{font-size:14px;color:var(--muted);max-width:62ch;margin:6px 0 0}
+.certwrap{margin-top:22px}
+.certwrap canvas{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;display:block}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0 6px}
+a.btn{text-decoration:none;display:inline-block}
+.err{color:var(--bad);font-weight:500;margin:8px 0 0}
 @media (max-width:820px){
   .layout{grid-template-columns:1fr}
   .rail{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:6px}
@@ -144,6 +153,7 @@ footer.site{border-top:1px solid var(--line);padding:22px 0 40px;color:var(--mut
 <div class="toast" id="toast" role="status"></div>
 <footer class="site"><div class="wrap">Prompts are starting points. Check every number, date and name Claude produces before it reaches a stakeholder, and keep confidential project data within your organization's approved tools.</div></footer>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 (function(){
 var MODULES=[
@@ -396,19 +406,147 @@ function library(){
   view.querySelectorAll("[data-cat]").forEach(function(b){b.addEventListener("click",function(){library.cur=b.getAttribute("data-cat");library()})});
 }
 
+
+var PASS=7, ISSUER="Claude for Project Managers learning portal";
+function attr(t){return esc(String(t)).replace(/"/g,"&quot;")}
+function savedName(){try{return localStorage.getItem("pm-portal-name")||""}catch(e){return ""}}
+function modulesDone(){return MODULES.filter(function(m){return done[m.id]}).length}
+function pad2(n){return (n<10?"0":"")+n}
+function certRef(name,score,dt){
+  var ds=dt.getFullYear()+pad2(dt.getMonth()+1)+pad2(dt.getDate());
+  var t=name.toLowerCase()+"|"+score+"|"+ds, h=0;
+  for(var i=0;i<t.length;i++){h=(h*31+t.charCodeAt(i))>>>0}
+  return "CPM-"+ds+"-"+h.toString(36).toUpperCase().slice(0,5);
+}
+function fitSize(ctx,text,tpl,maxW,start){
+  var px=start;
+  while(px>36){ctx.font=tpl.replace("{px}",px);if(ctx.measureText(text).width<=maxW)break;px-=4}
+  return px;
+}
+function loadFonts(){
+  try{
+    return Promise.all([document.fonts.load('700 100px "Bricolage Grotesque"'),document.fonts.load('400 40px "IBM Plex Sans"'),document.fonts.load('500 40px "IBM Plex Sans"'),document.fonts.load('500 30px "IBM Plex Mono"')]).catch(function(){});
+  }catch(e){return Promise.resolve()}
+}
+function drawCert(o){
+  var W=2200,H=1700,c=document.createElement("canvas");c.width=W;c.height=H;
+  var x=c.getContext("2d"), INK="#142033", TEAL="#0b6e6e", MUTED="#4a5668", AMBER="#d98e04";
+  var D="'Bricolage Grotesque', Georgia, serif", B="'IBM Plex Sans', Arial, sans-serif", M="'IBM Plex Mono', 'Courier New', monospace";
+  x.textAlign="center";x.textBaseline="alphabetic";
+  x.fillStyle="#f6f7f9";x.fillRect(0,0,W,H);
+  x.strokeStyle=INK;x.lineWidth=14;x.strokeRect(70,70,W-140,H-140);
+  x.lineWidth=3;x.strokeRect(104,104,W-208,H-208);
+  function spaced(txt,cx,y,font,color,ls){x.font=font;x.fillStyle=color;try{x.letterSpacing=ls+"px"}catch(e){}x.fillText(txt,cx,y);try{x.letterSpacing="0px"}catch(e){}}
+  spaced("CLAUDE FOR PROJECT MANAGERS",W/2,250,"500 34px "+M,MUTED,5);
+  // schedule motif
+  var rows=[[0,34],[10,38],[24,36],[40,34]], gx=650, gw=900;
+  x.fillStyle="#d9dfe7";
+  for(var r=0;r<rows.length;r++){
+    var gy=300+r*30;
+    x.fillRect(gx,gy,gw,2);
+    x.fillStyle=TEAL;x.fillRect(gx+gw*rows[r][0]/100,gy+6,gw*rows[r][1]/100,16);x.fillStyle="#d9dfe7";
+  }
+  x.fillRect(gx,300+rows.length*30,gw,2);
+  x.save();x.translate(gx+gw*0.84,300+rows.length*30+16);x.rotate(Math.PI/4);x.fillStyle=AMBER;x.fillRect(-14,-14,28,28);x.restore();
+  x.fillStyle=INK;x.font="700 124px "+D;
+  x.fillText(o.passed?"Certificate of Achievement":"Certificate of Participation",W/2,620);
+  x.fillStyle=MUTED;x.font="400 44px "+B;x.fillText("This certifies that",W/2,720);
+  var px=fitSize(x,o.name,"700 {px}px "+D,1700,150);
+  x.font="700 "+px+"px "+D;x.fillStyle=TEAL;x.fillText(o.name,W/2,880);
+  x.fillStyle=INK;x.fillRect(W/2-760,918,1520,4);
+  x.fillStyle=INK;x.font="400 46px "+B;
+  x.fillText("completed the skills assessment for the",W/2,1022);
+  x.font="600 56px "+B;x.fillText(ISSUER,W/2,1100);
+  x.fillStyle=TEAL;x.font="700 76px "+D;
+  x.fillText("Score: "+o.score+" of "+o.total+" ("+Math.round(o.score/o.total*100)+"%)",W/2,1230);
+  x.fillStyle=MUTED;x.font="400 36px "+B;
+  x.fillText(o.passed?"Pass mark "+o.pass+" of "+o.total+": passed":"Pass mark "+o.pass+" of "+o.total+": not yet reached",W/2,1292);
+  var cols=[[470,"DATE",o.dateStr],[1100,"MODULES MARKED COMPLETE",o.mods+" of "+o.modTotal],[1730,"REFERENCE",o.ref]];
+  for(var i=0;i<cols.length;i++){
+    spaced(cols[i][1],cols[i][0],1400,"500 26px "+M,MUTED,3);
+    x.fillStyle=INK;x.font="500 44px "+B;x.fillText(cols[i][2],cols[i][0],1462);
+  }
+  x.fillStyle=MUTED;x.font="400 28px "+B;
+  x.fillText("Issued by the "+ISSUER+" for self-paced learning. Not issued, endorsed or accredited by Anthropic.",W/2,1540);
+  return c;
+}
+function linkedinAddUrl(o){
+  var u="https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME"+
+    "&name="+encodeURIComponent("Claude for Project Managers: Skills Assessment")+
+    "&organizationName="+encodeURIComponent(ISSUER)+
+    "&issueYear="+o.dt.getFullYear()+"&issueMonth="+(o.dt.getMonth()+1)+
+    "&certUrl="+encodeURIComponent(siteUrl())+"&certId="+encodeURIComponent(o.ref);
+  return u;
+}
+function siteUrl(){try{return location.origin+location.pathname}catch(e){return ""}}
+function shareUrl(){return "https://www.linkedin.com/sharing/share-offsite/?url="+encodeURIComponent(siteUrl())}
+function postText(o){
+  return "I completed the Claude for Project Managers skills assessment and scored "+o.score+" of "+o.total+". The course covers planning, schedules, budget, risk, stakeholder communication, reporting and building repeatable workflows with Claude. "+siteUrl();
+}
+function safeFile(n){return n.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"certificate"}
+function saveBlob(blob,name){
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);document.body.removeChild(a)},500);
+}
+function makeCert(){
+  var input=$("#certname"), msgEl=$("#certmsg"), area=$("#certarea");
+  var name=(input.value||"").replace(/\s+/g," ").trim();
+  msgEl.textContent="";
+  if(name.length<2){msgEl.textContent="Enter your name (at least 2 characters) to create the certificate.";input.focus();return}
+  try{localStorage.setItem("pm-portal-name",name)}catch(e){}
+  var dt=new Date();
+  var o={name:name,score:qs.score,total:QUIZ.length,pass:PASS,passed:qs.score>=PASS,mods:modulesDone(),modTotal:MODULES.length,dt:dt,
+    dateStr:dt.toLocaleDateString("en-CA",{year:"numeric",month:"long",day:"numeric"}),ref:certRef(name,qs.score,dt)};
+  area.innerHTML='<p class="small">Preparing your certificate…</p>';
+  loadFonts().then(function(){
+    var canvas=drawCert(o);
+    area.innerHTML="";
+    area.appendChild(canvas);
+    canvas.setAttribute("role","img");
+    canvas.setAttribute("aria-label",(o.passed?"Certificate of Achievement":"Certificate of Participation")+" for "+name+", score "+o.score+" of "+o.total);
+    var acts=document.createElement("div");acts.className="acts";
+    var html='<button class="btn" id="dlpdf">Download PDF</button><button class="btn alt" id="dlpng">Download image (PNG)</button>';
+    if(o.passed)html+='<a class="btn alt" id="liadd" target="_blank" rel="noopener noreferrer" href="'+attr(linkedinAddUrl(o))+'">Add to LinkedIn profile</a>';
+    html+='<a class="btn alt" id="lishare" target="_blank" rel="noopener noreferrer" href="'+attr(shareUrl())+'">Share on LinkedIn</a><button class="btn alt" id="cptext">Copy post text</button>';
+    acts.innerHTML=html;area.appendChild(acts);
+    var help=document.createElement("p");help.className="small";
+    help.textContent="LinkedIn cannot attach files from a web page. Download the PDF or image first, then attach it to your LinkedIn post, or use Add to LinkedIn profile to list it under Licenses and certifications"+(o.passed?"":" (available once you reach the pass mark)")+". This is a self-paced learning certificate, not an Anthropic credential.";
+    area.appendChild(help);
+    var base="Claude-for-PMs-certificate-"+safeFile(name);
+    $("#dlpng").addEventListener("click",function(){canvas.toBlob(function(b){if(b)saveBlob(b,base+".png")},"image/png")});
+    $("#dlpdf").addEventListener("click",function(){
+      if(!(window.jspdf&&window.jspdf.jsPDF)){toast("PDF tool did not load. Check your connection or download the image.");return}
+      try{
+        var doc=new window.jspdf.jsPDF({orientation:"landscape",unit:"in",format:"letter"});
+        doc.setProperties({title:"Claude for Project Managers certificate - "+name,subject:"Skills assessment certificate"});
+        doc.addImage(canvas.toDataURL("image/png"),"PNG",0,0,11,8.5);
+        doc.save(base+".pdf");
+      }catch(e){toast("Could not create the PDF. Download the image instead.")}
+    });
+    $("#cptext").addEventListener("click",function(){copy(postText(o))});
+    area.scrollIntoView({behavior:"smooth",block:"nearest"});
+  });
+}
+
 var qs={i:0,score:0,answered:false};
 function quiz(){
   setNav("quiz");
   var box;
   if(qs.i>=QUIZ.length){
+    var passed=qs.score>=PASS;
     var msg=qs.score>=7?"You are ready to use Claude on live project work.":qs.score>=5?"Solid base. Revisit the first module and the communication module, then try the exercises.":"Start with module 1 and work through the exercises.";
-    box='<div class="qbox"><span class="mono">Result</span><h2>'+qs.score+' of '+QUIZ.length+' correct</h2><p>'+msg+'</p><div class="cta"><button class="btn" id="again">Try again</button><button class="btn alt" data-go="home">Back to course</button></div></div>';
+    box='<div class="qbox" style="max-width:960px"><span class="mono">Result</span><h2>'+qs.score+' of '+QUIZ.length+' correct</h2><p>'+msg+'</p>'+
+    '<h3 style="font-size:22px;margin:24px 0 0">Get your certificate</h3>'+
+    '<p class="small">'+(passed?'You passed. The pass mark is '+PASS+' of '+QUIZ.length+'.':'You can download a certificate of participation now, or retake the quiz to reach the pass mark of '+PASS+' and earn a certificate of achievement.')+' Your name stays in this browser and is never uploaded.</p>'+
+    '<form class="cert-form" id="certform"><label for="certname">Name on certificate<input id="certname" maxlength="60" autocomplete="name" value="'+attr(savedName())+'"></label><button class="btn" type="submit">Create certificate</button></form><div id="certmsg" class="err" role="alert"></div><div id="certarea" class="certwrap"></div>'+
+    '<div class="cta" style="margin-top:22px"><button class="btn alt" id="again">Try again</button><button class="btn alt" data-go="home">Back to course</button></div></div>';
   } else {
     var q=QUIZ[qs.i];
     box='<div class="qbox"><span class="mono">Question '+(qs.i+1)+' of '+QUIZ.length+'</span><h2>'+q.q+'</h2><div class="opts">'+q.o.map(function(o,k){return '<button class="opt" data-k="'+k+'">'+o+'</button>'}).join("")+'</div><div id="fbk"></div></div>';
   }
   view.innerHTML='<div class="wrap"><div class="page-h"><h1>Check your skills</h1><p>Nine scenario questions. Nothing is stored or sent anywhere.</p></div>'+box+'</div>';
   qs.answered=false;
+  var cf=$("#certform"); if(cf)cf.addEventListener("submit",function(e){e.preventDefault();makeCert()});
   var again=$("#again"); if(again)again.addEventListener("click",function(){qs={i:0,score:0,answered:false};quiz()});
   view.querySelectorAll(".opt").forEach(function(b){b.addEventListener("click",function(){
     if(qs.answered)return; qs.answered=true;
