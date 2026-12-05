@@ -44,6 +44,8 @@ header.top{border-bottom:1px solid var(--line);background:var(--surface);positio
 .brand i{display:inline-block;width:22px;height:12px;background:var(--accent);border-radius:2px;box-shadow:8px 6px 0 -0px var(--milestone)}
 nav.main{display:flex;gap:4px;flex-wrap:wrap}
 nav.main button{background:none;border:0;padding:8px 12px;border-radius:6px;font-weight:500;color:var(--muted)}
+nav.main .navlink{padding:8px 12px;border-radius:6px;font-weight:500;color:var(--muted);text-decoration:none}
+nav.main .navlink:hover{color:var(--ink)}
 nav.main button[aria-current="page"]{color:var(--ink);background:var(--tint)}
 .meter{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
 .meter b{display:block;width:110px;height:8px;background:var(--line);border-radius:4px;overflow:hidden}
@@ -144,6 +146,7 @@ a.btn{text-decoration:none;display:inline-block}
       <button data-go="home" id="nav-home">Course</button>
       <button data-go="library" id="nav-library">Prompt library</button>
       <button data-go="quiz" id="nav-quiz">Check your skills</button>
+      <a class="navlink" href="cheatsheet.pdf" target="_blank" rel="noopener">Cheatsheet (PDF)</a>
     </nav>
     <div class="meter" aria-label="Course progress"><b><span id="bar"></span></b><span id="pct">0 of 7 done</span></div>
   </div>
@@ -367,7 +370,7 @@ function home(){
   var cards=MODULES.map(function(m){
     return '<button class="card" data-go="'+m.id+'"><span class="mono">Module '+m.n+' · '+m.min+' min</span><h3>'+m.title+'</h3><p>'+m.summary+'</p><div class="meta"><span class="badge'+(done[m.id]?' done':'')+'">'+(done[m.id]?'Complete':'Start')+'</span></div></button>';
   }).join("");
-  view.innerHTML='<div class="wrap"><section class="hero"><span class="mono">Self-paced · about 4.5 hours · twelve modules</span><h1>Run projects with Claude beside you</h1><p class="lead">Practical lessons, copy-ready prompts and short exercises for planning, schedules, budget, risk, communication, sprints, closeout, reporting and project assistants. Every module ends with something to try on real work.</p><div class="cta"><button class="btn" data-go="foundations">Start module 1</button><button class="btn alt" data-go="library">Browse prompts</button></div>'+
+  view.innerHTML='<div class="wrap"><section class="hero"><span class="mono">Self-paced · about 4.5 hours · twelve modules</span><h1>Run projects with Claude beside you</h1><p class="lead">Practical lessons, copy-ready prompts and short exercises for planning, schedules, budget, risk, communication, sprints, closeout, reporting and project assistants. Every module ends with something to try on real work.</p><div class="cta"><button class="btn" data-go="foundations">Start module 1</button><button class="btn alt" data-go="library">Browse prompts</button><a class="btn alt" href="cheatsheet.pdf" target="_blank" rel="noopener">Download A4 cheatsheet</a></div>'+
   '<div class="gantt" aria-hidden="true"><div><span>Plan</span><span class="track"><span class="bar" style="left:0;width:30%"></span></span></div><div><span>Risks</span><span class="track"><span class="bar" style="left:22%;width:26%"></span></span></div><div><span>Communicate</span><span class="track"><span class="bar" style="left:40%;width:34%"></span></span></div><div><span>Report</span><span class="track"><span class="bar" style="left:62%;width:26%"></span><span class="ms" style="left:90%"></span></span></div></div></section>'+
   '<h2 style="font-size:26px;margin:20px 0 14px">Modules</h2><div class="grid">'+cards+'</div></div>';
 }
